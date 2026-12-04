@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>틀린그림찾기 즉시 탐지기</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+    .canvas-checker {
+      background-color: #0f172a;
+      background-image: radial-gradient(#1e293b 1px, transparent 1px);
+      background-size: 16px 16px;
+    }
+    input[type="range"] {
+      accent-color: #f59e0b;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-slate-950/90 backdrop-blur border-b border-slate-800/80 px-4 py-3">
+    <div class="max-w-lg mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-400/30 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <circle cx="11" cy="11" r="7" />
+            <path stroke-linecap="round" d="M20 20l-3.5-3.5" />
+            <path stroke-linecap="round" d="M11 8v6M8 11h6" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base font-bold tracking-tight text-white truncate">틀린그림찾기 즉시 탐지기</h1>
+          <p class="text-[11px] text-slate-400 truncate">100% 기기 내 처리 · 서버 전송 없음</p>
+        </div>
+      </div>
+      <button id="demoBtn" type="button" class="shrink-0 text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 border border-slate-700 transition">
+        샘플 체험
+      </button>
+    </div>
+  </header>
+
+  <main class="flex-1 w-full max-w-lg mx-auto px-4 py-4 flex flex-col gap-4">
+
+    <!-- Primary Upload / Paste Controls -->
+    <section class="flex flex-col gap-2.5">
+      <input id="fileInput" type="file" accept="image/*" class="hidden" />
+      <button id="uploadBtn" type="button"
+        class="w-full min-h-[60px] rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 active:scale-[0.99] text-slate-950 font-extrabold text-lg shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2.5 transition cursor-pointer">
+        <svg class="w-6 h-6 shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+        </svg>
+        <span>스크린샷 선택 (갤러리)</span>
+      </button>
+
+      <div class="grid grid-cols-2 gap-2">
+        <button id="pasteBtn" type="button"
+          class="min-h-[44px] rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] border border-slate-700/90 text-slate-200 font-semibold text-sm flex items-center justify-center gap-1.5 transition cursor-pointer">
+          <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+          </svg>
+          <span>클립보드 붙여넣기</span>
+        </button>
+        <button id="resetBtn" type="button" disabled
+          class="min-h-[44px] rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 disabled:pointer-events-none active:scale-[0.99] border border-slate-700/90 text-slate-300 font-semibold text-sm flex items-center justify-center gap-1.5 transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span>자동 정렬 초기화</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Status Toast / Banner -->
+    <div id="statusBar" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-medium flex items-center justify-between gap-2 border">
+      <span id="statusText" class="truncate"></span>
+      <span id="perfBadge" class="shrink-0 font-mono text-[11px] px-2 py-0.5 rounded-md bg-slate-950/60"></span>
+    </div>
+
+    <!-- Result Canvas Area -->
+    <section id="resultSection" class="hidden flex-col gap-3">
+      <!-- View Mode Tabs -->
+      <div class="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-900 border border-slate-800">
+        <button type="button" data-view="top" class="view-tab py-2 rounded-lg text-xs font-bold transition bg-amber-500 text-slate-950">
+          상단 확대
+        </button>
+        <button type="button" data-view="focus" class="view-tab py-2 rounded-lg text-xs font-semibold transition text-slate-300 hover:text-white">
+          차이 강조
+        </button>
+        <button type="button" data-view="full" class="view-tab py-2 rounded-lg text-xs font-semibold transition text-slate-300 hover:text-white">
+          전체 화면
+        </button>
+      </div>
+
+      <!-- Canvas Display -->
+      <div id="dropZone" class="relative rounded-2xl overflow-hidden border border-slate-800 canvas-checker shadow-xl">
+        <canvas id="outputCanvas" class="w-full h-auto block"></canvas>
+      </div>
+
+      <!-- Quick Adjustment Controls -->
+      <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-3.5 flex flex-col gap-3.5">
+        <!-- Sensitivity Slider -->
+        <div class="flex flex-col gap-1.5">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-semibold text-slate-200">탐지 민감도</span>
+            <span id="sensLabel" class="font-mono text-amber-400 font-bold">보통 (6)</span>
+          </div>
+          <input id="sensSlider" type="range" min="1" max="10" step="1" value="6" class="w-full h-2 rounded-lg cursor-pointer" />
+          <div class="flex justify-between text-[10px] text-slate-500">
+            <span>둔감 (노이즈 제거)</span>
+            <span>민감 (미세한 차이)</span>
+          </div>
+        </div>
+
+        <!-- Micro Alignment Controls -->
+        <div class="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-800/80">
+          <div class="flex flex-col gap-1">
+            <span class="text-[11px] font-medium text-slate-400">상하 간격 보정 (Y)</span>
+            <div class="flex items-center gap-1">
+              <button id="dyMinus" type="button" class="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-sm font-bold text-slate-200">-1px</button>
+              <span id="dyValue" class="w-12 text-center font-mono text-xs text-amber-400">0</span>
+              <button id="dyPlus" type="button" class="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-sm font-bold text-slate-200">+1px</button>
+            </div>
+          </div>
+          <div class="flex flex-col gap-1">
+            <span class="text-[11px] font-medium text-slate-400">좌우 정렬 보정 (X)</span>
+            <div class="flex items-center gap-1">
+              <button id="dxMinus" type="button" class="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-sm font-bold text-slate-200">-1px</button>
+              <span id="dxValue" class="w-12 text-center font-mono text-xs text-amber-400">0</span>
+              <button id="dxPlus" type="button" class="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-sm font-bold text-slate-200">+1px</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Empty State Dropzone (Before Upload) -->
+    <section id="emptyState" class="rounded-2xl border-2 border-dashed border-slate-800 bg-slate-900/40 p-6 text-center flex flex-col items-center gap-2">
+      <div class="w-12 h-12 rounded-2xl bg-slate-800/80 flex items-center justify-center text-amber-400 mb-1">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+        </svg>
+      </div>
+      <p class="text-sm font-semibold text-slate-200">위 버튼을 눌러 게임 스크린샷을 불러오세요</p>
+      <p class="text-xs text-slate-400 leading-relaxed">
+        이미지를 드래그하거나 <kbd class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-mono text-[10px]">Ctrl+V</kbd> 로 바로 붙여넣을 수도 있습니다.
+      </p>
+    </section>
+
+    <!-- 60-Second Mobile Usage Guide -->
+    <section class="rounded-2xl bg-slate-900/70 border border-slate-800/90 p-4 flex flex-col gap-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-bold text-white flex items-center gap-1.5">
+          <span class="inline-block w-2 h-2 rounded-full bg-amber-400"></span>
+          60초 실전 모바일 사용법
+        </h2>
+        <span class="text-[11px] text-slate-400">0.1초 즉시 분석</span>
+      </div>
+      <ol class="flex flex-col gap-2 text-xs text-slate-300 leading-relaxed">
+        <li class="flex items-start gap-2.5">
+          <span class="shrink-0 w-5 h-5 rounded-full bg-amber-500/20 text-amber-400 font-bold flex items-center justify-center text-[11px]">1</span>
+          <span>게임 시작 직후 스마트폰으로 <strong>화면 캡처(스크린샷)</strong>를 찍고 바로 앱 전환(또는 분할 화면)으로 이 페이지를 엽니다.</span>
+        </li>
+        <li class="flex items-start gap-2.5">
+          <span class="shrink-0 w-5 h-5 rounded-full bg-amber-500/20 text-amber-400 font-bold flex items-center justify-center text-[11px]">2</span>
+          <span><strong>스크린샷 선택</strong> 버튼에서 방금 찍은 이미지를 누르면 위·아래 그림을 자동 인식해 <strong>1~5번 동그라미</strong>로 즉시 표시합니다.</span>
+        </li>
+        <li class="flex items-start gap-2.5">
+          <span class="shrink-0 w-5 h-5 rounded-full bg-amber-500/20 text-amber-400 font-bold flex items-center justify-center text-[11px]">3</span>
+          <span>번호 위치를 눈으로 스캔한 뒤 게임으로 돌아가 빠르게 터치하세요. 노이즈가 뜨면 <strong>민감도</strong>를 낮추고, 그림이 어긋나면 <strong>±1px 보정</strong>을 누르세요.</span>
+        </li>
+      </ol>
+    </section>
+
+  </main>
+
+  <script>
+    (function () {
+      const fileInput = document.getElementById('fileInput');
+      const uploadBtn = document.getElementById('uploadBtn');
+      const pasteBtn = document.getElementById('pasteBtn');
+      const resetBtn = document.getElementById('resetBtn');
+      const demoBtn = document.getElementById('demoBtn');
+      const statusBar = document.getElementById('statusBar');
+      const statusText = document.getElementById('statusText');
+      const perfBadge = document.getElementById('perfBadge');
+      const resultSection = document.getElementById('resultSection');
+      const emptyState = document.getElementById('emptyState');
+      const outputCanvas = document.getElementById('outputCanvas');
+      const sensSlider = document.getElementById('sensSlider');
+      const sensLabel = document.getElementById('sensLabel');
+      const dyMinus = document.getElementById('dyMinus');
+      const dyPlus = document.getElementById('dyPlus');
+      const dyValue = document.getElementById('dyValue');
+      const dxMinus = document.getElementById('dxMinus');
+      const dxPlus = document.getElementById('dxPlus');
+      const dxValue = document.getElementById('dxValue');
+      const viewTabs = document.querySelectorAll('.view-tab');
+
+      // Offscreen processing canvases
+      const procCanvas = document.createElement('canvas');
+      const procCtx = procCanvas.getContext('2d', { willReadFrequently: true });
+
+      const state = {
+        img: null,
+        procW: 0,
+        procH: 0,
+        scale: 1,
+        procData: null,
+        autoDx: 0,
+        autoDy: 0,
+        offsetDx: 0,
+        offsetDy: 0,
+        panel: { x1: 0, x2: 0, y1: 0, y2: 0 },
+        clusters: [],
+        sensitivity: 6, // 1..10
+        viewMode: 'top', // 'top' | 'focus' | 'full'
+        lastMs: 0
+      };
+
+      // Map sensitivity 1..10 -> 3x3 min-diff threshold (sum of RGB diffs)
+      // 6 -> 65 (sweet spot for JPEG mobile screenshots)
+      function getThreshold(sens) {
+        const map = {
+          1: 140, 2: 120, 3: 105, 4: 90, 5: 76,
+          6: 65, 7: 55, 8: 46, 9: 38, 10: 30
+        };
+        return map[sens] || 65;
+      }
+
+      function getSensLabelText(sens) {
+        if (sens <= 3) return `둔감 (${sens})`;
+        if (sens <= 7) return `보통 (${sens})`;
+        return `민감 (${sens})`;
+      }
+
+      function showStatus(msg, type = 'info', ms = null) {
+        statusBar.classList.remove('hidden', 'bg-emerald-950/60', 'border-emerald-700/60', 'text-emerald-200',
+          'bg-amber-950/60', 'border-amber-700/60', 'text-amber-200',
+          'bg-rose-950/60', 'border-rose-700/60', 'text-rose-200');
+        if (type === 'ok') {
+          statusBar.classList.add('bg-emerald-950/60', 'border-emerald-700/60', 'text-emerald-200');
+        } else if (type === 'warn') {
+          statusBar.classList.add('bg-amber-950/60', 'border-amber-700/60', 'text-amber-200');
+        } else {
+          statusBar.classList.add('bg-rose-950/60', 'border-rose-700/60', 'text-rose-200');
+        }
+        statusText.textContent = msg;
+        if (ms !== null) {
+          perfBadge.textContent = `${ms}ms`;
+          perfBadge.classList.remove('hidden');
+        } else {
+          perfBadge.classList.add('hidden');
+        }
+      }
+
+      function loadImageElement(src) {
+        const img = new Image();
+        img.onload = () => {
+          processNewImage(img);
+        };
+        img.onerror = () => {
+          showStatus('이미지를 불러오지 못했습니다. 다른 스크린샷을 선택해 주세요.', 'err');
+        };
+        img.src = src;
+      }
+
+      function handleFile(file) {
+        if (!file || !file.type.startsWith('image/')) {
+          showStatus('이미지 파일(PNG, JPG 등)만 지원합니다.', 'err');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = (e) => loadImageElement(e.target.result);
+        reader.readAsDataURL(file);
+      }
+
+      // Auto-align vertically stacked top & bottom panels
+      function autoDetectLayout(data, w, h) {
+        // 1. Coarse search for dy using 2px stride on central band
+        const xStart = Math.floor(w * 0.22);
+        const xEnd = Math.floor(w * 0.78);
+        const yStart = Math.floor(h * 0.17);
+        const yEnd = Math.floor(h * 0.39);
+        const dyMin = Math.floor(h * 0.22);
+        const dyMax = Math.floor(h * 0.58);
+
+        let bestDy = Math.floor(h * 0.40);
+        let bestSad = Infinity;
+
+        for (let dy = dyMin; dy <= dyMax; dy += 2) {
+          if (yEnd + dy >= h) break;
+          let sad = 0;
+          let count = 0;
+          for (let y = yStart; y < yEnd; y += 3) {
+            const row1 = y * w;
+            const row2 = (y + dy) * w;
+            for (let x = xStart; x < xEnd; x += 3) {
+              const i1 = (row1 + x) * 4;
+              const i2 = (row2 + x) * 4;
+              sad += Math.abs(data[i1] - data[i2]) +
+                     Math.abs(data[i1 + 1] - data[i2 + 1]) +
+                     Math.abs(data[i1 + 2] - data[i2 + 2]);
+              count++;
+            }
+          }
+          const avg = count > 0 ? sad / count : Infinity;
+          if (avg < bestSad) {
+            bestSad = avg;
+            bestDy = dy;
+          }
+        }
+
+        // 2. Fine search for (dx, dy) around bestDy
+        let fineDx = 0;
+        let fineDy = bestDy;
+        let fineSad = Infinity;
+
+        for (let dy = Math.max(10, bestDy - 4); dy <= Math.min(h - yEnd - 1, bestDy + 4); dy++) {
+          for (let dx = -4; dx <= 4; dx++) {
+            let sad = 0;
+            let count = 0;
+            for (let y = yStart; y < yEnd; y += 2) {
+              const row1 = y * w;
+              const row2 = (y + dy) * w;
+              for (let x = xStart; x < xEnd; x += 2) {
+                const x2 = x + dx;
+                if (x2 < 0 || x2 >= w) continue;
+                const i1 = (row1 + x) * 4;
+                const i2 = (row2 + x2) * 4;
+                sad += Math.abs(data[i1] - data[i2]) +
+                       Math.abs(data[i1 + 1] - data[i2 + 1]) +
+                       Math.abs(data[i1 + 2] - data[i2 + 2]);
+                count++;
+              }
+            }
+            const avg = count > 0 ? sad / count : Infinity;
+            if (avg < fineSad) {
+              fineSad = avg;
+              fineDx = dx;
+              fineDy = dy;
+            }
+          }
+        }
+
+        // 3. Find exact vertical panel bounds [y1, y2] where row SAD is low
+        const maxY = h - fineDy - 1;
+        const rowMatches = new Uint8Array(Math.max(1, maxY));
+        for (let y = 0; y < maxY; y++) {
+          let sad = 0;
+          let count = 0;
+          const row1 = y * w;
+          const row2 = (y + fineDy) * w;
+          for (let x = xStart; x < xEnd; x += 2) {
+            const x2 = x + fineDx;
+            if (x2 < 0 || x2 >= w) continue;
+            const i1 = (row1 + x) * 4;
+            const i2 = (row2 + x2) * 4;
+            sad += Math.abs(data[i1] - data[i2]) +
+                   Math.abs(data[i1 + 1] - data[i2 + 1]) +
+                   Math.abs(data[i1 + 2] - data[i2 + 2]);
+            count++;
+          }
+          // Threshold ~55 sum of RGB (~18 per channel)
+          if (count > 0 && (sad / count) < 55) {
+            rowMatches[y] = 1;
+          }
+        }
+
+        // Find longest contiguous matching run (allowing 3px bridge)
+        let bestRunStart = Math.floor(h * 0.13);
+        let bestRunEnd = Math.floor(h * 0.50);
+        let bestRunLen = 0;
+        let curStart = -1;
+        let gap = 0;
+
+        for (let y = 0; y < maxY; y++) {
+          if (rowMatches[y]) {
+            if (curStart === -1) curStart = y;
+            gap = 0;
+            const len = y - curStart + 1;
+            if (len > bestRunLen) {
+              bestRunLen = len;
+              bestRunStart = curStart;
+              bestRunEnd = y;
+            }
+          } else if (curStart !== -1) {
+            gap++;
+            if (gap > 3) {
+              curStart = -1;
+              gap = 0;
+            }
+          }
+        }
+
+        // Fallback if run is implausibly short
+        let detected = true;
+        if (bestRunLen < h * 0.15) {
+          detected = false;
+          bestRunStart = Math.floor(h * 0.13);
+          bestRunEnd = Math.floor(h * 0.50);
+        }
+
+        // 4. Find horizontal bounds [x1, x2] by trimming uniform sidebars
+        const yMid1 = bestRunStart + Math.floor((bestRunEnd - bestRunStart) * 0.15);
+        const yMid2 = bestRunEnd - Math.floor((bestRunEnd - bestRunStart) * 0.15);
+        let leftX = 0;
+        let rightX = w - 1;
+
+        function colVariance(x) {
+          let sum = 0;
+          let sumSq = 0;
+          let n = 0;
+          for (let y = yMid1; y < yMid2; y += 2) {
+            const idx = (y * w + x) * 4;
+            const lum = (data[idx] + data[idx + 1] + data[idx + 2]) / 3;
+            sum += lum;
+            sumSq += lum * lum;
+            n++;
+          }
+          if (n === 0) return 0;
+          const mean = sum / n;
+          return Math.sqrt(Math.max(0, sumSq / n - mean * mean));
+        }
+
+        while (leftX < Math.floor(w * 0.35) && colVariance(leftX) < 6) leftX++;
+        while (rightX > Math.floor(w * 0.65) && colVariance(rightX) < 6) rightX--;
+
+        // Small inward inset (3px) to ignore rounded border frames
+        const inset = 3;
+        const x1 = Math.min(w - 10, leftX + inset);
+        const x2 = Math.max(x1 + 10, rightX - inset);
+        const y1 = Math.min(h - 10, bestRunStart + inset);
+        const y2 = Math.max(y1 + 10, bestRunEnd - inset);
+
+        return { dx: fineDx, dy: fineDy, x1, x2, y1, y2, detected };
+      }
+
+      // Compute 3x3 local min-diff and cluster into numbered regions
+      function computeDiffClusters() {
+        const t0 = performance.now();
+        const { procData, procW, procH, panel } = state;
+        const dx = state.autoDx + state.offsetDx;
+        const dy = state.autoDy + state.offsetDy;
+        const { x1, x2, y1, y2 } = panel;
+        const pw = x2 - x1;
+        const ph = y2 - y1;
+        if (pw <= 10 || ph <= 10) return;
+
+        const thresh = getThreshold(state.sensitivity);
+        const mask = new Uint8Array(pw * ph);
+        const data = procData;
+
+        // 3x3 local min-difference
+        for (let py = 0; py < ph; py++) {
+          const sy = y1 + py;
+          const byBase = sy + dy;
+          const rowTop = sy * procW;
+          const maskRow = py * pw;
+
+          for (let px = 0; px < pw; px++) {
+            const sx = x1 + px;
+            const bxBase = sx + dx;
+            const i1 = (rowTop + sx) * 4;
+            const r1 = data[i1];
+            const g1 = data[i1 + 1];
+            const b1 = data[i1 + 2];
+
+            let minD = 9999;
+            for (let oy = -1; oy <= 1; oy++) {
+              const by = byBase + oy;
+              if (by < 0 || by >= procH) continue;
+              const rowBot = by * procW;
+              for (let ox = -1; ox <= 1; ox++) {
+                const bx = bxBase + ox;
+                if (bx < 0 || bx >= procW) continue;
+                const i2 = (rowBot + bx) * 4;
+                const d = Math.abs(r1 - data[i2]) +
+                          Math.abs(g1 - data[i2 + 1]) +
+                          Math.abs(b1 - data[i2 + 2]);
+                if (d < minD) {
+                  minD = d;
+                  if (minD <= thresh) break;
+                }
+              }
+              if (minD <= thresh) break;
+            }
+            if (minD > thresh) {
+              mask[maskRow + px] = 1;
+            }
+          }
+        }
+
+        // Fast separable dilation (radius R) to merge nearby pixels of same difference
+        const R = Math.max(4, Math.round(pw * 0.018));
+        const dilH = new Uint8Array(pw * ph);
+        for (let y = 0; y < ph; y++) {
+          const row = y * pw;
+          let count = 0;
+          for (let x = 0; x < Math.min(R, pw); x++) count += mask[row + x];
+          for (let x = 0; x < pw; x++) {
+            if (x + R < pw) count += mask[row + x + R];
+            if (x - R - 1 >= 0) count -= mask[row + x - R - 1];
+            if (count > 0) dilH[row + x] = 1;
+          }
+        }
+        const dilated = new Uint8Array(pw * ph);
+        for (let x = 0; x < pw; x++) {
+          let count = 0;
+          for (let y = 0; y < Math.min(R, ph); y++) count += dilH[y * pw + x];
+          for (let y = 0; y < ph; y++) {
+            if (y + R < ph) count += dilH[(y + R) * pw + x];
+            if (y - R - 1 >= 0) count -= dilH[(y - R - 1) * pw + x];
+            if (count > 0) dilated[y * pw + x] = 1;
+          }
+        }
+
+        // BFS Connected Components
+        const visited = new Uint8Array(pw * ph);
+        const queue = new Int32Array(pw * ph);
+        const minPixels = Math.max(10, Math.round(pw * ph * 0.00009));
+        const clusters = [];
+
+        for (let idx = 0; idx < pw * ph; idx++) {
+          if (dilated[idx] === 1 && visited[idx] === 0) {
+            let head = 0;
+            let tail = 0;
+            queue[tail++] = idx;
+            visited[idx] = 1;
+
+            let origCount = 0;
+            let minX = pw, maxX = 0, minY = ph, maxY = 0;
+
+            while (head < tail) {
+              const cur = queue[head++];
+              const cx = cur % pw;
+              const cy = (cur / pw) | 0;
+
+              if (mask[cur] === 1) {
+                origCount++;
+                if (cx < minX) minX = cx;
+                if (cx > maxX) maxX = cx;
+                if (cy < minY) minY = cy;
+                if (cy > maxY) maxY = cy;
+              }
+
+              // 4-connected neighbors
+              if (cx > 0) {
+                const n = cur - 1;
+                if (dilated[n] === 1 && visited[n] === 0) { visited[n] = 1; queue[tail++] = n; }
+              }
+              if (cx + 1 < pw) {
+                const n = cur + 1;
+                if (dilated[n] === 1 && visited[n] === 0) { visited[n] = 1; queue[tail++] = n; }
+              }
+              if (cy > 0) {
+                const n = cur - pw;
+                if (dilated[n] === 1 && visited[n] === 0) { visited[n] = 1; queue[tail++] = n; }
+              }
+              if (cy + 1 < ph) {
+                const n = cur + pw;
+                if (dilated[n] === 1 && visited[n] === 0) { visited[n] = 1; queue[tail++] = n; }
+              }
+            }
+
+            if (origCount >= minPixels) {
+              clusters.push({
+                count: origCount,
+                x1: x1 + minX,
+                y1: y1 + minY,
+                x2: x1 + maxX,
+                y2: y1 + maxY
+              });
+            }
+          }
+        }
+
+        // Sort by pixel count descending, then top-to-bottom for top 5
+        clusters.sort((a, b) => b.count - a.count);
+        const topClusters = clusters.slice(0, 8);
+        // Sort primary 5 by top-to-bottom (y1) for easy visual scanning
+        const primary = topClusters.slice(0, 5).sort((a, b) => a.y1 - b.y1 || a.x1 - b.x1);
+        const extra = topClusters.slice(5);
+        state.clusters = primary.concat(extra);
+        state.lastMs = Math.max(1, Math.round(performance.now() - t0));
+      }
+
+      function renderResult() {
+        if (!state.img) return;
+        const { img, scale, panel, clusters, viewMode } = state;
+
+        // Convert proc coordinates back to original image coordinates
+        const invScale = 1 / scale;
+        const px1 = Math.round(panel.x1 * invScale);
+        const py1 = Math.round(panel.y1 * invScale);
+        const pw = Math.round((panel.x2 - panel.x1) * invScale);
+        const ph = Math.round((panel.y2 - panel.y1) * invScale);
+
+        const ctx = outputCanvas.getContext('2d');
+        let cropX = 0, cropY = 0, outW = img.width, outH = img.height;
+
+        if (viewMode === 'top' || viewMode === 'focus') {
+          // Slight padding around top panel
+          const pad = Math.round(pw * 0.02);
+          cropX = Math.max(0, px1 - pad);
+          cropY = Math.max(0, py1 - pad);
+          outW = Math.min(img.width - cropX, pw + pad * 2);
+          outH = Math.min(img.height - cropY, ph + pad * 2);
+        }
+
+        outputCanvas.width = outW;
+        outputCanvas.height = outH;
+
+        // Draw base image
+        ctx.drawImage(img, cropX, cropY, outW, outH, 0, 0, outW, outH);
+
+        // If 'focus' mode, dim background and restore bright circles inside clusters
+        if (viewMode === 'focus' && clusters.length > 0) {
+          ctx.save();
+          ctx.fillStyle = 'rgba(2, 6, 23, 0.62)';
+          ctx.fillRect(0, 0, outW, outH);
+          ctx.beginPath();
+          clusters.forEach((c) => {
+            const cx = ((c.x1 + c.x2) * 0.5) * invScale - cropX;
+            const cy = ((c.y1 + c.y2) * 0.5) * invScale - cropY;
+            const rw = (c.x2 - c.x1) * invScale;
+            const rh = (c.y2 - c.y1) * invScale;
+            const r = Math.max(outW * 0.055, Math.hypot(rw, rh) * 0.62);
+            ctx.moveTo(cx + r, cy);
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          });
+          ctx.clip();
+          ctx.drawImage(img, cropX, cropY, outW, outH, 0, 0, outW, outH);
+          ctx.restore();
+        }
+
+        // Draw numbered high-contrast circles
+        const baseRadius = Math.max(18, Math.round(outW * 0.048));
+        const lineW = Math.max(2.5, Math.round(outW * 0.007));
+
+        clusters.forEach((c, idx) => {
+          const isPrimary = idx < 5;
+          const cx = ((c.x1 + c.x2) * 0.5) * invScale - cropX;
+          const cy = ((c.y1 + c.y2) * 0.5) * invScale - cropY;
+          const rw = (c.x2 - c.x1) * invScale;
+          const rh = (c.y2 - c.y1) * invScale;
+          const r = Math.max(baseRadius, Math.round(Math.hypot(rw, rh) * 0.58));
+
+          ctx.save();
+          // Outer dark halo for high contrast on any background
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+          ctx.lineWidth = lineW + 3;
+          ctx.stroke();
+
+          // Bright ring
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.strokeStyle = isPrimary ? '#fbbf24' : '#38bdf8';
+          ctx.lineWidth = lineW;
+          ctx.stroke();
+
+          // Subtle fill
+          ctx.fillStyle = isPrimary ? 'rgba(251, 191, 36, 0.14)' : 'rgba(56, 189, 248, 0.12)';
+          ctx.fill();
+
+          // Number badge at top-right of circle
+          const badgeR = Math.max(10, Math.round(outW * 0.026));
+          const angle = -Math.PI / 4;
+          const bx = Math.min(outW - badgeR - 2, Math.max(badgeR + 2, cx + Math.cos(angle) * r));
+          const by = Math.min(outH - badgeR - 2, Math.max(badgeR + 2, cy + Math.sin(angle) * r));
+
+          ctx.beginPath();
+          ctx.arc(bx, by, badgeR, 0, Math.PI * 2);
+          ctx.fillStyle = isPrimary ? '#f59e0b' : '#0284c7';
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = '#0f172a';
+          ctx.stroke();
+
+          ctx.fillStyle = isPrimary ? '#0f172a' : '#ffffff';
+          ctx.font = `800 ${Math.round(badgeR * 1.25)}px Inter, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(String(idx + 1), bx, by + 1);
+          ctx.restore();
+        });
+
+        // Update status message
+        const count = clusters.length;
+        if (count === 5) {
+          showStatus('차이점 5개를 정확히 찾았습니다!', 'ok', state.lastMs);
+        } else if (count > 0) {
+          showStatus(`차이점 ${count}개 감지됨 (민감도로 조절 가능)`, 'warn', state.lastMs);
+        } else {
+          showStatus('차이점이 감지되지 않았습니다. 민감도를 높이거나 정렬을 보정해 주세요.', 'warn', state.lastMs);
+        }
+      }
+
+      function processNewImage(img) {
+        const tStart = performance.now();
+        state.img = img;
+        state.offsetDx = 0;
+        state.offsetDy = 0;
+        dxValue.textContent = '0';
+        dyValue.textContent = '0';
+
+        // Scale down for ultra-fast <50ms processing on mobile
+        const maxProcW = 540;
+        const scale = Math.min(1, maxProcW / img.width);
+        const procW = Math.round(img.width * scale);
+        const procH = Math.round(img.height * scale);
+
+        procCanvas.width = procW;
+        procCanvas.height = procH;
+        procCtx.drawImage(img, 0, 0, procW, procH);
+
+        state.scale = scale;
+        state.procW = procW;
+        state.procH = procH;
+        state.procData = procCtx.getImageData(0, 0, procW, procH).data;
+
+        const layout = autoDetectLayout(state.procData, procW, procH);
+        state.autoDx = layout.dx;
+        state.autoDy = layout.dy;
+        state.panel = { x1: layout.x1, x2: layout.x2, y1: layout.y1, y2: layout.y2 };
+
+        computeDiffClusters();
+        state.lastMs = Math.max(1, Math.round(performance.now() - tStart));
+
+        emptyState.classList.add('hidden');
+        resultSection.classList.remove('hidden');
+        resultSection.classList.add('flex');
+        resetBtn.disabled = false;
+
+        renderResult();
+      }
+
+      // Generate a realistic procedural spot-the-difference sample screenshot
+      function loadDemoSample() {
+        const c = document.createElement('canvas');
+        c.width = 540;
+        c.height = 1040;
+        const ctx = c.getContext('2d');
+
+        // Phone background
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, 540, 1040);
+
+        // Top game UI bar
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(0, 0, 540, 108);
+        ctx.fillStyle = '#fbbf24';
+        ctx.font = 'bold 24px sans-serif';
+        ctx.fillText('STAGE 12   ⏱ 00:58', 36, 64);
+
+        function drawScene(offsetY, isBottom) {
+          ctx.save();
+          ctx.translate(45, offsetY);
+          // Card background (450 x 400)
+          ctx.fillStyle = '#fef3c7';
+          ctx.fillRect(0, 0, 450, 400);
+
+          // Sky & hills
+          ctx.fillStyle = '#7dd3fc';
+          ctx.fillRect(0, 0, 450, 230);
+          ctx.fillStyle = '#86efac';
+          ctx.beginPath();
+          ctx.arc(130, 260, 160, Math.PI, 0);
+          ctx.fill();
+          ctx.fillStyle = '#4ade80';
+          ctx.beginPath();
+          ctx.arc(340, 270, 170, Math.PI, 0);
+          ctx.fill();
+          ctx.fillStyle = '#22c55e';
+          ctx.fillRect(0, 230, 450, 170);
+
+          // House
+          ctx.fillStyle = '#fed7aa';
+          ctx.fillRect(150, 165, 150, 115);
+          ctx.fillStyle = '#ef4444';
+          ctx.beginPath();
+          ctx.moveTo(130, 165);
+          ctx.lineTo(225, 95);
+          ctx.lineTo(320, 165);
+          ctx.closePath();
+          ctx.fill();
+
+          // Door
+          ctx.fillStyle = isBottom ? '#7c2d12' : '#0284c7'; // Diff 1: door color
+          ctx.fillRect(205, 215, 40, 65);
+
+          // Window
+          ctx.fillStyle = '#bae6fd';
+          ctx.fillRect(168, 185, 32, 32);
+          if (!isBottom) {
+            // Diff 2: window crossbars missing on bottom
+            ctx.strokeStyle = '#78350f';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(184, 185); ctx.lineTo(184, 217);
+            ctx.moveTo(168, 201); ctx.lineTo(200, 201);
+            ctx.stroke();
+          }
+
+          // Sun
+          ctx.fillStyle = '#facc15';
+          ctx.beginPath();
+          ctx.arc(380, 58, 28, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Cloud
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(95, 65, 22, 0, Math.PI * 2);
+          ctx.arc(120, 58, 26, 0, Math.PI * 2);
+          ctx.arc(146, 66, 20, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Diff 3: extra bird on top
+          if (!isBottom) {
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(270, 55, 10, Math.PI, 0);
+            ctx.arc(290, 55, 10, Math.PI, 0);
+            ctx.stroke();
+          }
+
+          // Tree
+          ctx.fillStyle = '#78350f';
+          ctx.fillRect(62, 205, 22, 75);
+          ctx.fillStyle = '#15803d';
+          ctx.beginPath();
+          ctx.arc(73, 185, 38, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Diff 4: apple on tree in bottom
+          if (isBottom) {
+            ctx.fillStyle = '#dc2626';
+            ctx.beginPath();
+            ctx.arc(84, 180, 8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Flowers
+          ctx.fillStyle = '#f472b6';
+          ctx.beginPath();
+          ctx.arc(355, 330, 10, 0, Math.PI * 2);
+          ctx.fill();
+          if (!isBottom) {
+            // Diff 5: second flower missing on bottom
+            ctx.fillStyle = '#a855f7';
+            ctx.beginPath();
+            ctx.arc(395, 342, 11, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.restore();
+        }
+
+        drawScene(120, false);
+        drawScene(545, true);
+
+        // Bottom UI bar
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(0, 965, 540, 75);
+
+        loadImageElement(c.toDataURL('image/png'));
+      }
+
+      // Event Listeners
+      uploadBtn.addEventListener('click', () => fileInput.click());
+      fileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) {
+          handleFile(e.target.files[0]);
+          fileInput.value = '';
+        }
+      });
+
+      demoBtn.addEventListener('click', loadDemoSample);
+
+      pasteBtn.addEventListener('click', async () => {
+        if (!navigator.clipboard || !navigator.clipboard.read) {
+          showStatus('이 브라우저에서는 버튼 붙여넣기가 제한됩니다. Ctrl+V를 사용해 주세요.', 'warn');
+          return;
+        }
+        try {
+          const items = await navigator.clipboard.read();
+          for (const item of items) {
+            const imgType = item.types.find((t) => t.startsWith('image/'));
+            if (imgType) {
+              const blob = await item.getType(imgType);
+              handleFile(new File([blob], 'pasted.png', { type: imgType }));
+              return;
+            }
+          }
+          showStatus('클립보드에 이미지가 없습니다.', 'warn');
+        } catch (err) {
+          showStatus('클립보드 접근 권한이 필요합니다. 화면에서 Ctrl+V로 붙여넣어 보세요.', 'warn');
+        }
+      });
+
+      window.addEventListener('paste', (e) => {
+        const items = e.clipboardData && e.clipboardData.items;
+        if (!items) return;
+        for (const item of items) {
+          if (item.type.startsWith('image/')) {
+            handleFile(item.getAsFile());
+            return;
+          }
+        }
+      });
+
+      // Drag and drop on body
+      document.body.addEventListener('dragover', (e) => e.preventDefault());
+      document.body.addEventListener('drop', (e) => {
+        e.preventDefault();
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+          handleFile(e.dataTransfer.files[0]);
+        }
+      });
+
+      sensSlider.addEventListener('input', (e) => {
+        state.sensitivity = Number(e.target.value);
+        sensLabel.textContent = getSensLabelText(state.sensitivity);
+        if (state.img) {
+          computeDiffClusters();
+          renderResult();
+        }
+      });
+
+      function updateOffset(dxDelta, dyDelta) {
+        if (!state.img) return;
+        state.offsetDx += dxDelta;
+        state.offsetDy += dyDelta;
+        dxValue.textContent = (state.offsetDx > 0 ? '+' : '') + state.offsetDx;
+        dyValue.textContent = (state.offsetDy > 0 ? '+' : '') + state.offsetDy;
+        computeDiffClusters();
+        renderResult();
+      }
+
+      dyMinus.addEventListener('click', () => updateOffset(0, -1));
+      dyPlus.addEventListener('click', () => updateOffset(0, 1));
+      dxMinus.addEventListener('click', () => updateOffset(-1, 0));
+      dxPlus.addEventListener('click', () => updateOffset(1, 0));
+
+      resetBtn.addEventListener('click', () => {
+        if (!state.img) return;
+        state.offsetDx = 0;
+        state.offsetDy = 0;
+        state.sensitivity = 6;
+        sensSlider.value = '6';
+        sensLabel.textContent = getSensLabelText(6);
+        dxValue.textContent = '0';
+        dyValue.textContent = '0';
+        computeDiffClusters();
+        renderResult();
+      });
+
+      viewTabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          state.viewMode = tab.dataset.view;
+          viewTabs.forEach((t) => {
+            if (t === tab) {
+              t.classList.add('bg-amber-500', 'text-slate-950', 'font-bold');
+              t.classList.remove('text-slate-300', 'hover:text-white', 'font-semibold');
+            } else {
+              t.classList.remove('bg-amber-500', 'text-slate-950', 'font-bold');
+              t.classList.add('text-slate-300', 'hover:text-white', 'font-semibold');
+            }
+          });
+          renderResult();
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
